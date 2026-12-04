@@ -1,6 +1,15 @@
 import Link from "next/link";
 
-const tools = [
+type Tool = {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  href: string;
+  static?: boolean;
+};
+
+const tools: Tool[] = [
   {
     id: "password",
     name: "密码生成器",
@@ -36,9 +45,20 @@ const tools = [
     icon: "📺",
     href: "/tools/video-subscriber",
   },
+  {
+    id: "game",
+    name: "数字路径 · 闯关",
+    description: "规划路线，让每一步的数值刚好抵达终点（纯前端闯关小游戏）",
+    icon: "🎮",
+    href: "/game.html",
+    static: true,
+  },
 ];
 
 export default function Home() {
+  const cardClass =
+    "block bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md hover:border-blue-300 transition-all group";
+
   return (
     <div className="space-y-8">
       <div className="text-center py-12">
@@ -51,12 +71,8 @@ export default function Home() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {tools.map((tool) => (
-          <Link
-            key={tool.id}
-            href={tool.href}
-            className="block bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md hover:border-blue-300 transition-all group"
-          >
+        {tools.map((tool) => {
+          const card = (
             <div className="flex items-start gap-4">
               <span className="text-3xl group-hover:scale-110 transition-transform">
                 {tool.icon}
@@ -70,8 +86,17 @@ export default function Home() {
                 </p>
               </div>
             </div>
-          </Link>
-        ))}
+          );
+          return tool.static ? (
+            <a key={tool.id} href={tool.href} className={cardClass}>
+              {card}
+            </a>
+          ) : (
+            <Link key={tool.id} href={tool.href} className={cardClass}>
+              {card}
+            </Link>
+          );
+        })}
       </div>
 
       <div className="bg-blue-50 rounded-xl p-6 text-center">

@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>数字路径 · 闯关</title>
+<style>
+* { box-sizing: border-box; }
+body { margin:0; background:#f3f4f6; color:#111827; font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",Arial,sans-serif; }
+.wrap { max-width:640px; margin:0 auto; padding:16px; }
+.card { background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:20px; }
+.hidden { display:none !important; }
+.top { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:13px; color:#6b7280; }
+h1 { font-size:20px; margin:0; font-weight:600; }
+h2 { font-size:15px; margin:0 0 4px; font-weight:600; }
+.sub { color:#6b7280; font-size:13px; }
+.center { text-align:center; }
+a { color:#2563eb; text-decoration:none; }
+.link { color:#2563eb; cursor:pointer; }
+.diff-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:12px 0; }
+.diff { border:1px solid #e5e7eb; border-radius:10px; padding:14px 8px; text-align:center; cursor:pointer; background:#fff; }
+.diff.on { border:2px solid #2563eb; background:#eff6ff; padding:13px 7px; }
+.diff .name { font-weight:600; }
+.diff .size { font-size:17px; margin:4px 0; }
+.diff .hint { font-size:12px; color:#6b7280; }
+.board { display:grid; gap:4px; margin:16px auto; }
+.board.small { max-width:200px; }
+.board.play { max-width:340px; }
+.cell { aspect-ratio:1; border:1px solid #e5e7eb; border-radius:6px; background:#fff; display:flex; align-items:center; justify-content:center; font-size:var(--cell-fs,18px); color:#374151; overflow:hidden; }
+.cell.obstacle { background:#f3f4f6; color:#6b7280; }
+.cell.target { background:#fff7ed; border-color:#f59e0b; color:#92400e; font-weight:600; }
+.cell .current { width:74%; height:74%; border:2px solid #2563eb; border-radius:50%; color:#2563eb; display:flex; align-items:center; justify-content:center; }
+.btn { font:inherit; font-size:14px; padding:9px 20px; border:1px solid #d1d5db; background:#fff; color:#111827; border-radius:8px; cursor:pointer; }
+.btn.primary { background:#2563eb; border-color:#2563eb; color:#fff; }
+.btn:disabled { opacity:.45; cursor:not-allowed; }
+.btn.focused { outline:2px solid #2563eb; outline-offset:2px; }
+.rules { font-size:13px; color:#4b5563; line-height:1.9; }
+.hud { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; max-width:320px; margin:14px 0; font-size:13px; color:#4b5563; }
+.hud b { color:#111827; font-weight:600; }
+.meta { border-top:1px solid #e5e7eb; margin-top:16px; padding-top:12px; font-size:12px; color:#6b7280; }
+.stats { background:#f9fafb; border-radius:8px; padding:14px; max-width:340px; margin:0 auto; font-size:13px; color:#4b5563; }
+.stats .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.stats b { color:#111827; font-weight:600; }
+.actions { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin:18px 0 6px; }
+.modal-mask { position:fixed; inset:0; background:rgba(17,24,39,.35); display:flex; align-items:center; justify-content:center; z-index:10; padding:16px; }
+.modal { background:#fff; border:1px solid #d1d5db; border-radius:12px; padding:22px; text-align:center; min-width:280px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<section id="view-home">
+  <div class="card">
+    <div class="top"><a href="./">← 返回工具箱</a><span>玩法说明见下方规则速览</span></div>
+    <div class="center" style="margin:18px 0"><h1>数字路径 · 闯关</h1><div class="sub">走对步数，刚好抵达终点</div></div>
+    <h2>选择难度</h2>
+    <div class="diff-grid">
+      <div class="diff" data-n="3"><div class="name">低</div><div class="size">3 × 3</div><div class="hint">2 个 X</div></div>
+      <div class="diff" data-n="4"><div class="name">中</div><div class="size">4 × 4</div><div class="hint">3 个 X</div></div>
+      <div class="diff" data-n="5"><div class="name">高</div><div class="size">5 × 5</div><div class="hint">4 个 X</div></div>
+    </div>
+    <div class="center"><div id="home-board" class="board small"></div><div class="sub">终点行在上方 · 起点行在下方（初始态示意）</div></div>
+    <h2 style="margin-top:18px">规则速览</h2>
+    <div class="rules">
+      · 每走一格 +1，落在格子显示当前数值<br>
+      · 避开 X，不走回头路，不能撤销<br>
+      · 到终点时数值要刚好等于目标数字<br>
+      · 撞墙 / 撞 X 停住；死角或数字不符判负
+    </div>
+    <div class="center" style="margin:20px 0 4px"><button id="start-btn" class="btn primary" disabled>开始游戏</button></div>
+    <div id="home-hint" class="center sub">请先选择难度（也可按 ← → 选择，Enter 开始）</div>
+    <div class="meta center">当前进度：第 <span id="home-level">1</span> 关 · 起点数字 <span id="home-s0">1</span></div>
+  </div>
+</section>
+
+<section id="view-game" class="hidden">
+  <div class="card">
+    <div class="top"><span class="link" id="back-home-game">← 返回首页</span><span id="g-level">第 1 关</span><button id="stop-btn" class="btn">停止</button></div>
+    <div class="hud">
+      <span>起点数字 <b id="g-s0">1</b></span><span>目标数字 <b id="g-t">7</b></span>
+      <span>当前数值 <b id="g-value">1</b></span><span>已走 <b id="g-steps">0</b> 步</span>
+    </div>
+    <div id="board" class="board play"></div>
+    <div class="center sub">橙框 = 终点目标　·　蓝色圆圈 = 当前格　·　灰底 X = 障碍</div>
+    <div class="center sub" style="margin-top:8px">↑ 前进　↓ 绕行　← → 换列　·　Esc 停止　·　R 刷新本关</div>
+    <div class="center sub">不走回头路 · 不能撤销 · 撞墙 / 撞 X 停住</div>
+    <div class="meta"><button id="refresh-btn" class="btn">刷新本关</button></div>
+  </div>
+</section>
+
+<section id="view-result" class="hidden">
+  <div class="card">
+    <div class="top"><span></span><span class="link" id="back-home-result">返回首页 →</span></div>
+    <div class="center" style="margin:22px 0"><h1 id="res-title">挑战成功</h1><div id="res-desc" class="sub"></div></div>
+    <div class="stats"><div class="row">
+      <span id="res-level">第 1 关 · 3×3</span><span></span>
+      <span>起点数字 <b id="res-s0">1</b></span><span>目标数字 <b id="res-t">7</b></span>
+      <span>最终数值 <b id="res-final">7</b></span><span>需要步数 <b id="res-need">6</b></span>
+      <span>实际步数 <b id="res-steps">6</b></span><span></span>
+    </div></div>
+    <div id="res-actions" class="actions"></div>
+    <div class="meta center">Enter 主操作 · Esc 返回首页</div>
+  </div>
+</section>
+
+</div>
+
+<div id="modal" class="modal-mask hidden">
+  <div class="modal">
+    <h2>结束本局？</h2>
+    <div class="sub" style="margin:8px 0 18px">主动结束将视为挑战失败</div>
+    <div class="actions" style="margin:0">
+      <button id="modal-no" class="btn focused">否，继续</button>
+      <button id="modal-yes" class="btn primary">是，结束</button>
+    </div>
+    <div class="sub" style="margin-top:12px; font-size:12px">← → 切换 · Enter 确认 · Esc 取消</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var views = { home: $('view-home'), game: $('view-game'), result: $('view-result') };
+
+  var G = {
+    view: 'home', n: 0, levelNo: 1,
+    current: null, next: null, player: null, result: null,
+    modalOpen: false, modalChoice: 0, pregenTimer: null
+  };
+
+  function key(r, c) { return r + ',' + c; }
+  function randInt(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  function findPath(n, k, sr, sc, er, ec) {
+    var visited = [];
+    for (var i = 0; i <= n; i++) visited.push(new Array(n).fill(false));
+    var path = [], nodes = 0, LIMIT = 400000;
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    function dfs(r, c, steps) {
+      if (++nodes > LIMIT) return false;
+      var rem = k - steps;
+      var d = Math.abs(r - er) + Math.abs(c - ec);
+      if (d > rem || (rem - d) % 2 !== 0) return false;
+      if (steps === k) return r === er && c === ec;
+      var order = shuffle(dirs.slice());
+      for (var i = 0; i < order.length; i++) {
+        var nr = r + order[i][0], nc = c + order[i][1];
+        if (nr < 1 || nr > n || nc < 0 || nc >= n) continue;
+        if (visited[nr][nc]) continue;
+        if (nr === er && nc === ec && steps + 1 < k) continue;
+        var rem2 = rem - 1, d2 = Math.abs(nr - er) + Math.abs(nc - ec);
+        if (d2 > rem2 || (rem2 - d2) % 2 !== 0) continue;
+        visited[nr][nc] = true;
+        path.push([nr, nc]);
+        if (dfs(nr, nc, steps + 1)) return true;
+        path.pop();
+        visited[nr][nc] = false;
+      }
+      return false;
+    }
+    visited[sr][sc] = true;
+    path.push([sr, sc]);
+    return dfs(sr, sc, 0) ? path.slice() : null;
+  }
+
+  function makeLevel(n, S0, startCol, levelNo) {
+    var kMin = n - 1, kMax = n * n - n;
+    var k = kMin, endCol = startCol, path = null;
+    for (var t = 0; t < 200; t++) {
+      k = randInt(kMin, kMax);
+      endCol = randInt(0, n - 1);
+      path = findPath(n, k, 1, startCol, n, endCol);
+      if (path) break;
+    }
+    if (!path) {
+      k = kMin; endCol = startCol;
+      path = findPath(n, k, 1, startCol, n, endCol);
+    }
+    if (!path) return null;
+
+    var inPath = {};
+    for (var i = 0; i < path.length; i++) inPath[key(path[i][0], path[i][1])] = true;
+    var outside = [];
+    for (var r = 1; r <= n; r++) for (var c = 0; c < n; c++) if (!inPath[key(r, c)]) outside.push([r, c]);
+    shuffle(outside);
+    var obs = {};
+    for (var j = 0; j < n - 1; j++) obs[key(outside[j][0], outside[j][1])] = true;
+
+    return { n: n, S0: S0, T: S0 + k, k: k, startCol: startCol, endCol: endCol, levelNo: levelNo, path: path, obstacles: obs };
+  }
+
+  function pregenNext() {
+    if (!G.current) { G.next = null; return; }
+    G.next = makeLevel(G.n, G.current.T, G.current.endCol, G.levelNo + 1);
+  }
+  function schedulePregen() {
+    if (G.pregenTimer) clearTimeout(G.pregenTimer);
+    G.pregenTimer = setTimeout(function () { pregenNext(); G.pregenTimer = null; }, 0);
+  }
+
+  function resetPlayer() {
+    var L = G.current;
+    G.player = { r: 1, c: L.startCol, steps: 0, value: L.S0, walked: [{ r: 1, c: L.startCol, value: L.S0 }] };
+  }
+
+  function showView(name) {
+    G.view = name;
+    for (var k in views) views[k].classList.toggle('hidden', k !== name);
+  }
+
+  function renderHomeBoard() {
+    var n = G.n || 3, T = 2 * n + 1;
+    var board = $('home-board');
+    board.style.gridTemplateColumns = 'repeat(' + n + ',minmax(0,1fr))';
+    var startC = 0, endC = Math.floor(n / 2);
+    var xs = [], i, r, c;
+    for (r = 1; r <= n; r++) for (c = 0; c < n; c++) {
+      if ((r === 1 && c === startC) || (r === n && c === endC)) continue;
+      xs.push([r, c]);
+    }
+    shuffle(xs);
+    var obs = {};
+    for (i = 0; i < n - 1; i++) obs[key(xs[i][0], xs[i][1])] = true;
+    var html = '';
+    for (var vr = 1; vr <= n; vr++) {
+      r = n - vr + 1;
+      for (c = 0; c < n; c++) {
+        if (obs[key(r, c)]) html += '<div class="cell obstacle">X</div>';
+        else if (r === n && c === endC) html += '<div class="cell target">' + T + '</div>';
+        else if (r === 1 && c === startC) html += '<div class="cell"><span class="current">1</span></div>';
+        else html += '<div class="cell"></div>';
+      }
+    }
+    board.innerHTML = html;
+  }
+
+  function renderGame() {
+    var L = G.current, P = G.player;
+    $('g-level').textContent = '第 ' + G.levelNo + ' 关 · ' + L.n + '×' + L.n;
+    $('g-s0').textContent = L.S0;
+    $('g-t').textContent = L.T;
+    $('g-value').textContent = P.value;
+    $('g-steps').textContent = P.steps;
+
+    var board = $('board');
+    board.style.gridTemplateColumns = 'repeat(' + L.n + ',minmax(0,1fr))';
+    var maxLen = String(Math.max(L.T, P.value)).length;
+    var base = L.n <= 3 ? 18 : (L.n === 4 ? 16 : 14);
+    board.style.setProperty('--cell-fs', (maxLen >= 4 ? base - 6 : maxLen >= 3 ? base - 3 : base) + 'px');
+
+    var html = '';
+    for (var vr = 1; vr <= L.n; vr++) {
+      var r = L.n - vr + 1;
+      for (var c = 0; c < L.n; c++) {
+        var cls = 'cell', inner = '';
+        if (L.obstacles[key(r, c)]) { cls += ' obstacle'; inner = 'X'; }
+        else if (r === L.n && c === L.endCol) { cls += ' target'; inner = String(L.T); }
+        else {
+          var idx = -1;
+          for (var w = 0; w < P.walked.length; w++) if (P.walked[w].r === r && P.walked[w].c === c) { idx = w; break; }
+          if (idx >= 0) {
+            var v = P.walked[idx].value;
+            inner = (idx === P.walked.length - 1) ? '<span class="current">' + v + '</span>' : String(v);
+          } else if (r === 1 && c === L.startCol) {
+            inner = String(L.S0);
+          }
+        }
+        html += '<div class="' + cls + '">' + inner + '</div>';
+      }
+    }
+    board.innerHTML = html;
+  }
+
+  var RESULT_TEXT = {
+    'win': { title: '挑战成功', desc: function (r) { return '数值刚好等于目标 ' + r.T + '，抵达终点'; } },
+    'lose-small': { title: '挑战失败', desc: function (r) { return '走得太快，到终点时数值 ' + r.finalValue + '，目标 ' + r.T + '，还差 ' + (r.T - r.finalValue) + ' 步'; } },
+    'lose-big': { title: '挑战失败', desc: function (r) { return '绕远了，到终点时数值 ' + r.finalValue + '，已超过目标 ' + r.T; } },
+    'lose-dead': { title: '挑战失败', desc: function () { return '四个方向都走不通了，本关结束'; } },
+    'lose-stop': { title: '挑战失败', desc: function () { return '你主动结束了本局'; } }
+  };
+
+  function renderResult() {
+    var r = G.result, info = RESULT_TEXT[r.type];
+    $('res-title').textContent = info.title;
+    $('res-desc').textContent = info.desc(r);
+    $('res-level').textContent = '第 ' + r.levelNo + ' 关 · ' + G.n + '×' + G.n;
+    $('res-s0').textContent = r.S0;
+    $('res-t').textContent = r.T;
+    $('res-final').textContent = r.finalValue;
+    $('res-need').textContent = r.k;
+    $('res-steps').textContent = r.steps;
+    $('res-actions').innerHTML = r.type === 'win'
+      ? '<button class="btn primary" data-act="next">下一关</button><button class="btn" data-act="home">返回首页</button>'
+      : '<button class="btn primary" data-act="retry">再试一次</button><button class="btn" data-act="change">换一关</button><button class="btn" data-act="home">返回首页</button>';
+  }
+
+  function finish(type) {
+    var L = G.current, P = G.player;
+    G.result = { type: type, levelNo: G.levelNo, S0: L.S0, T: L.T, k: L.k, finalValue: P.value, steps: P.steps };
+    showView('result');
+    renderResult();
+  }
+
+  function canEnter(r, c) {
+    var L = G.current, P = G.player;
+    if (r < 1 || r > L.n || c < 0 || c >= L.n) return false;
+    if (L.obstacles[key(r, c)]) return false;
+    for (var i = 0; i < P.walked.length; i++) if (P.walked[i].r === r && P.walked[i].c === c) return false;
+    return true;
+  }
+  function isDeadEnd(r, c) {
+    return !canEnter(r + 1, c) && !canEnter(r - 1, c) && !canEnter(r, c + 1) && !canEnter(r, c - 1);
+  }
+
+  function tryMove(dr, dc) {
+    if (G.modalOpen || G.view !== 'game') return;
+    var L = G.current, P = G.player;
+    var nr = P.r + dr, nc = P.c + dc;
+    if (nr < 1 || nr > L.n || nc < 0 || nc >= L.n) return;
+    if (L.obstacles[key(nr, nc)]) return;
+    for (var i = 0; i < P.walked.length; i++) if (P.walked[i].r === nr && P.walked[i].c === nc) return;
+
+    P.r = nr; P.c = nc; P.steps += 1; P.value = L.S0 + P.steps;
+    P.walked.push({ r: nr, c: nc, value: P.value });
+
+    if (nr === L.n && nc === L.endCol) {
+      finish(P.value === L.T ? 'win' : (P.value < L.T ? 'lose-small' : 'lose-big'));
+      return;
+    }
+    if (isDeadEnd(nr, nc)) { finish('lose-dead'); return; }
+    renderGame();
+  }
+
+  function pickDifficulty(n) {
+    G.n = n;
+    var els = document.querySelectorAll('.diff');
+    for (var i = 0; i < els.length; i++) els[i].classList.toggle('on', Number(els[i].getAttribute('data-n')) === n);
+    renderHomeBoard();
+    $('start-btn').disabled = false;
+    $('home-hint').classList.add('hidden');
+  }
+
+  function startGame() {
+    if (!G.n) return;
+    G.levelNo = 1;
+    var startCol = randInt(0, G.n - 1);
+    G.current = makeLevel(G.n, 1, startCol, 1);
+    if (!G.current) return;
+    resetPlayer();
+    G.next = null;
+    schedulePregen();
+    $('home-level').textContent = '1';
+    $('home-s0').textContent = '1';
+    showView('game');
+    renderGame();
+  }
+
+  function refreshLevel() {
+    if (!G.current) return;
+    var L = G.current;
+    G.current = makeLevel(G.n, L.S0, L.startCol, G.levelNo);
+    if (!G.current) return;
+    resetPlayer();
+    G.next = null;
+    schedulePregen();
+    showView('game');
+    renderGame();
+  }
+
+  function retryLevel() {
+    resetPlayer();
+    showView('game');
+    renderGame();
+  }
+
+  function nextLevel() {
+    if (!G.next) pregenNext();
+    if (!G.next) { refreshLevel(); return; }
+    G.current = G.next;
+    G.levelNo = G.current.levelNo;
+    G.next = null;
+    resetPlayer();
+    schedulePregen();
+    $('home-level').textContent = G.levelNo;
+    $('home-s0').textContent = G.current.S0;
+    showView('game');
+    renderGame();
+  }
+
+  function goHome() {
+    G.current = null; G.next = null; G.player = null; G.result = null;
+    if (G.pregenTimer) { clearTimeout(G.pregenTimer); G.pregenTimer = null; }
+    closeModal();
+    showView('home');
+  }
+
+  function openModal() {
+    if (G.view !== 'game') return;
+    G.modalOpen = true; G.modalChoice = 0;
+    $('modal').classList.remove('hidden');
+    renderModalFocus();
+  }
+  function closeModal() {
+    G.modalOpen = false;
+    $('modal').classList.add('hidden');
+  }
+  function renderModalFocus() {
+    $('modal-no').classList.toggle('focused', G.modalChoice === 0);
+    $('modal-yes').classList.toggle('focused', G.modalChoice === 1);
+  }
+  function confirmStop(yes) {
+    closeModal();
+    if (yes && G.view === 'game') finish('lose-stop');
+  }
+
+  var els = document.querySelectorAll('.diff');
+  for (var i = 0; i < els.length; i++) {
+    (function (el) { el.addEventListener('click', function () { pickDifficulty(Number(el.getAttribute('data-n'))); }); })(els[i]);
+  }
+  $('start-btn').addEventListener('click', startGame);
+  $('stop-btn').addEventListener('click', openModal);
+  $('refresh-btn').addEventListener('click', refreshLevel);
+  $('back-home-game').addEventListener('click', goHome);
+  $('back-home-result').addEventListener('click', goHome);
+  $('modal-no').addEventListener('click', function () { confirmStop(false); });
+  $('modal-yes').addEventListener('click', function () { confirmStop(true); });
+  $('res-actions').addEventListener('click', function (e) {
+    var act = e.target.getAttribute('data-act');
+    if (act === 'next') nextLevel();
+    else if (act === 'retry') retryLevel();
+    else if (act === 'change') refreshLevel();
+    else if (act === 'home') goHome();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (G.modalOpen) {
+      if (k === 'ArrowLeft' || k === 'ArrowRight') { G.modalChoice = 1 - G.modalChoice; renderModalFocus(); e.preventDefault(); }
+      else if (k === 'Enter') { confirmStop(G.modalChoice === 1); e.preventDefault(); }
+      else if (k === 'Escape') { confirmStop(false); e.preventDefault(); }
+      return;
+    }
+    if (G.view === 'home') {
+      var opts = [3, 4, 5], idx = G.n ? opts.indexOf(G.n) : -1;
+      if (k === 'ArrowRight' || k === 'ArrowLeft') {
+        idx = k === 'ArrowRight' ? (idx < 0 ? 0 : Math.min(2, idx + 1)) : (idx < 0 ? 2 : Math.max(0, idx - 1));
+        pickDifficulty(opts[idx]); e.preventDefault();
+      } else if (k === 'Enter' && G.n) { startGame(); e.preventDefault(); }
+    } else if (G.view === 'game') {
+      var map = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+      if (map[k]) { tryMove(map[k][0], map[k][1]); e.preventDefault(); }
+      else if (k === 'Escape') { openModal(); e.preventDefault(); }
+      else if (k === 'r' || k === 'R') { refreshLevel(); e.preventDefault(); }
+    } else if (G.view === 'result') {
+      if (k === 'Enter') { if (G.result.type === 'win') nextLevel(); else retryLevel(); e.preventDefault(); }
+      else if (k === 'Escape') { goHome(); e.preventDefault(); }
+    }
+  });
+
+  renderHomeBoard();
+  showView('home');
+})();
+</script>
+</body>
+</html>
