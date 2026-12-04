@@ -50,7 +50,7 @@ const tools: Tool[] = [
     name: "数字路径 · 闯关",
     description: "规划路线，让每一步的数值刚好抵达终点（纯前端闯关小游戏）",
     icon: "🎮",
-    href: "/game.html",
+    href: "/game",
     static: true,
   },
 ];
